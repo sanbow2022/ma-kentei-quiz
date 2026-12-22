@@ -1,4 +1,4 @@
-const CACHE_NAME = "ma-kentei-quiz-v1";
+const CACHE_NAME = "ma-kentei-quiz-v2";
 const ASSETS = [
   "./",
   "./index.html",

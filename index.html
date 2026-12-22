@@ -329,6 +329,122 @@
     color: var(--sub);
     margin-top: 20px;
   }
+  /* Voice hands-free mode UI */
+  .voice-card {
+    background: linear-gradient(135deg, #eff6ff, #f8fafc);
+    border: 1.5px solid #bfdbfe;
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+  .voice-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .voice-title {
+    font-size: 14px;
+    font-weight: 800;
+    color: #1e3a8a;
+  }
+  .voice-sub {
+    font-size: 12px;
+    color: var(--sub);
+    margin-top: 2px;
+  }
+  .switch-btn {
+    min-width: 68px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    border: none;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    background: #cbd5e1;
+    color: #334155;
+    transition: all 0.15s;
+  }
+  .switch-btn.on {
+    background: var(--primary);
+    color: #fff;
+    box-shadow: 0 2px 6px rgba(29,78,216,0.3);
+  }
+  .speed-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed #cbd5e1;
+    font-size: 12px;
+    color: #475569;
+  }
+  .speed-pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .speed-pill.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  .voice-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    font-size: 12.5px;
+    color: #1e3a8a;
+  }
+  .voice-bar.listening {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
+  }
+  .voice-status-text {
+    font-weight: 700;
+    flex: 1;
+    min-width: 0;
+  }
+  .voice-heard {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--sub);
+    margin-top: 2px;
+  }
+  .voice-ctrl-group {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .voice-mini-btn {
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .voice-mini-btn.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
 </style>
 </head>
 <body>
@@ -355,6 +471,22 @@
           <div class="stat-num ng" id="statWrong">0</div>
           <div class="stat-label">要復習（誤答）</div>
         </div>
+      </div>
+    </div>
+
+    <div class="voice-card">
+      <div class="voice-row">
+        <div>
+          <div class="voice-title">🎙 音声ハンズフリーモード（通勤用）</div>
+          <div class="voice-sub">問題・選択肢を読み上げ、声（1〜4 / A〜D）で回答・自動進行</div>
+        </div>
+        <button id="homeVoiceToggle" class="switch-btn" onclick="toggleVoiceMode()">OFF</button>
+      </div>
+      <div class="speed-row">
+        <span>読み上げ速度:</span>
+        <button class="speed-pill" data-rate="1.0" onclick="setVoiceRate(1.0)">標準 1.0x</button>
+        <button class="speed-pill" data-rate="1.2" onclick="setVoiceRate(1.2)">速め 1.2x</button>
+        <button class="speed-pill" data-rate="1.4" onclick="setVoiceRate(1.4)">倍速 1.4x</button>
       </div>
     </div>
 
@@ -427,6 +559,16 @@
 
   <!-- QUIZ VIEW -->
   <div id="quizView" class="hidden">
+    <div id="voiceBar" class="voice-bar">
+      <div class="voice-status-text">
+        <span id="voiceStatusLabel">音声モード: OFF</span>
+        <span id="voiceHeardLabel" class="voice-heard hidden"></span>
+      </div>
+      <div class="voice-ctrl-group">
+        <button id="quizReplayBtn" class="voice-mini-btn hidden" onclick="replayVoiceQuestion()">読上</button>
+        <button id="quizVoiceToggle" class="voice-mini-btn" onclick="toggleVoiceMode()">🎙 OFF</button>
+      </div>
+    </div>
     <div class="progress-wrap">
       <span id="quizModeLabel"></span>
       <span id="quizCounter">1 / 10</span>
@@ -540,6 +682,8 @@ function showView(name) {
 }
 
 function goHome() {
+  stopVoiceSession();
+  releaseWakeLock();
   updateHomeStats();
   showView("home");
 }
@@ -574,6 +718,10 @@ function startQuiz(mode) {
   tabooHits = 0;
   document.getElementById("quizModeLabel").textContent = label;
   showView("quiz");
+  if (voiceEnabled) {
+    unlockSpeechOnGesture();
+    requestWakeLock();
+  }
   renderQuestion();
 }
 
@@ -600,11 +748,11 @@ function renderQuestion() {
 
   const wrap = document.getElementById("optsWrap");
   wrap.innerHTML = "";
-  const labels = ["A", "B", "C", "D"];
+  const labels = ["1 (A)", "2 (B)", "3 (C)", "4 (D)"];
   currentShuffledOpts.forEach((opt, i) => {
     const btn = document.createElement("button");
     btn.className = "opt-btn";
-    btn.innerHTML = `<span class="opt-num">${labels[i]}</span><span>${opt.text}</span>`;
+    btn.innerHTML = `<span class="opt-num" style="min-width:38px; border-radius:12px;">${labels[i]}</span><span>${opt.text}</span>`;
     btn.onclick = () => selectOption(i);
     wrap.appendChild(btn);
   });
@@ -612,9 +760,17 @@ function renderQuestion() {
   document.getElementById("feedbackBox").classList.add("hidden");
   document.getElementById("tabooAlert").classList.add("hidden");
   document.getElementById("nextBtn").classList.add("hidden");
+
+  if (voiceEnabled) {
+    startVoiceQuestionFlow();
+  } else {
+    updateVoiceUI("音声モード: OFF", "", false);
+  }
 }
 
-function selectOption(chosenIdx) {
+function selectOption(chosenIdx, fromVoice = false) {
+  if (document.querySelector("#optsWrap .opt-btn:disabled")) return;
+  stopVoiceSession();
   const q = queue[idx];
   const chosen = currentShuffledOpts[chosenIdx];
   const btns = document.querySelectorAll("#optsWrap .opt-btn");
@@ -657,9 +813,14 @@ function selectOption(chosenIdx) {
   const nextBtn = document.getElementById("nextBtn");
   nextBtn.textContent = (idx + 1 < queue.length) ? "次の問題へ" : "結果を見る";
   nextBtn.classList.remove("hidden");
+
+  if (voiceEnabled) {
+    speakFeedbackAndProceed(q, chosen.isCorrect, chosen.isTaboo);
+  }
 }
 
 function nextQuestion() {
+  stopVoiceSession();
   idx++;
   if (idx < queue.length) {
     renderQuestion();
@@ -692,6 +853,11 @@ function showResult() {
   const st = loadState();
   document.getElementById("retryWrongBtn").disabled = st.wrong.length === 0;
   showView("result");
+  releaseWakeLock();
+  if (voiceEnabled) {
+    const tabooText = tabooHits > 0 ? `注意、禁忌肢を${tabooHits}回選択しました。` : "";
+    speakText(`全問終了です。${queue.length}問中、${score}問正解、正答率は${rate}パーセントでした。${tabooText}`);
+  }
 }
 
 function resetProgress() {
@@ -701,7 +867,340 @@ function resetProgress() {
   }
 }
 
+// --- Voice Hands-Free Mode (TTS + STT + WakeLock) ---
+const VOICE_PREFS_KEY = "ma_kentei_voice_prefs_v1";
+let voiceEnabled = false;
+let voiceRate = 1.2;
+let activeRecognition = null;
+let voiceFlowToken = 0;
+let autoNextTimer = null;
+let wakeLockSentinel = null;
+let noSpeechRetries = 0;
+
+function loadVoicePrefs() {
+  try {
+    const raw = localStorage.getItem(VOICE_PREFS_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      voiceEnabled = !!p.enabled;
+      if (typeof p.rate === "number") voiceRate = p.rate;
+    }
+  } catch (e) {}
+}
+
+function saveVoicePrefs() {
+  try {
+    localStorage.setItem(VOICE_PREFS_KEY, JSON.stringify({ enabled: voiceEnabled, rate: voiceRate }));
+  } catch (e) {}
+}
+
+function renderVoicePrefsUI() {
+  const homeBtn = document.getElementById("homeVoiceToggle");
+  if (homeBtn) {
+    homeBtn.textContent = voiceEnabled ? "ON" : "OFF";
+    homeBtn.classList.toggle("on", voiceEnabled);
+  }
+  document.querySelectorAll(".speed-pill").forEach(btn => {
+    const r = parseFloat(btn.getAttribute("data-rate"));
+    btn.classList.toggle("active", Math.abs(r - voiceRate) < 0.01);
+  });
+  const quizBtn = document.getElementById("quizVoiceToggle");
+  if (quizBtn) {
+    quizBtn.textContent = voiceEnabled ? "🎙 ON" : "🎙 OFF";
+    quizBtn.classList.toggle("active", voiceEnabled);
+  }
+  const replayBtn = document.getElementById("quizReplayBtn");
+  if (replayBtn) {
+    replayBtn.classList.toggle("hidden", !voiceEnabled);
+  }
+}
+
+function updateVoiceUI(statusText, heardText, isListening) {
+  const bar = document.getElementById("voiceBar");
+  const sEl = document.getElementById("voiceStatusLabel");
+  const hEl = document.getElementById("voiceHeardLabel");
+  if (!bar || !sEl || !hEl) return;
+  bar.classList.toggle("listening", !!isListening);
+  sEl.textContent = statusText;
+  if (heardText) {
+    hEl.textContent = heardText;
+    hEl.classList.remove("hidden");
+  } else {
+    hEl.textContent = "";
+    hEl.classList.add("hidden");
+  }
+}
+
+function setVoiceRate(rate) {
+  voiceRate = rate;
+  saveVoicePrefs();
+  renderVoicePrefsUI();
+}
+
+function unlockSpeechOnGesture() {
+  if (!("speechSynthesis" in window)) return;
+  try {
+    const u = new SpeechSynthesisUtterance("");
+    u.volume = 0;
+    window.speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+async function requestWakeLock() {
+  if (!("wakeLock" in navigator)) return;
+  try {
+    if (!wakeLockSentinel) {
+      wakeLockSentinel = await navigator.wakeLock.request("screen");
+      wakeLockSentinel.addEventListener("release", () => { wakeLockSentinel = null; });
+    }
+  } catch (e) {}
+}
+
+function releaseWakeLock() {
+  if (wakeLockSentinel) {
+    try { wakeLockSentinel.release(); } catch (e) {}
+    wakeLockSentinel = null;
+  }
+}
+
+function stopVoiceSession() {
+  voiceFlowToken++;
+  if (autoNextTimer) {
+    clearTimeout(autoNextTimer);
+    autoNextTimer = null;
+  }
+  if ("speechSynthesis" in window) {
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+  }
+  if (activeRecognition) {
+    try { activeRecognition.onend = null; activeRecognition.abort(); } catch (e) {}
+    activeRecognition = null;
+  }
+}
+
+function toggleVoiceMode() {
+  voiceEnabled = !voiceEnabled;
+  saveVoicePrefs();
+  renderVoicePrefsUI();
+  const inQuiz = !document.getElementById("quizView").classList.contains("hidden");
+  if (voiceEnabled) {
+    unlockSpeechOnGesture();
+    if (inQuiz) {
+      requestWakeLock();
+      const answered = !!document.querySelector("#optsWrap .opt-btn:disabled");
+      if (!answered) {
+        startVoiceQuestionFlow();
+      } else {
+        updateVoiceUI("🎙 音声ON（次の問題から開始）", "", false);
+      }
+    }
+  } else {
+    stopVoiceSession();
+    releaseWakeLock();
+    updateVoiceUI("音声モード: OFF", "", false);
+  }
+}
+
+function cleanTextForSpeech(t) {
+  return String(t || "")
+    .replace(/→/g, " から ")
+    .replace(/[「」『』【】]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function speakText(text, onDone) {
+  const token = voiceFlowToken;
+  if (!("speechSynthesis" in window)) {
+    if (onDone) onDone(token);
+    return;
+  }
+  try { window.speechSynthesis.cancel(); } catch (e) {}
+  const u = new SpeechSynthesisUtterance(cleanTextForSpeech(text));
+  u.lang = "ja-JP";
+  u.rate = voiceRate;
+  const voices = window.speechSynthesis.getVoices();
+  const jaVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ja"));
+  if (jaVoice) u.voice = jaVoice;
+  u.onend = () => {
+    if (token === voiceFlowToken && onDone) onDone(token);
+  };
+  u.onerror = () => {
+    if (token === voiceFlowToken && onDone) onDone(token);
+  };
+  window.speechSynthesis.speak(u);
+}
+
+function replayVoiceQuestion() {
+  if (!voiceEnabled) return;
+  const answered = !!document.querySelector("#optsWrap .opt-btn:disabled");
+  if (answered) {
+    const q = queue[idx];
+    speakFeedbackAndProceed(q, document.getElementById("feedbackBox").classList.contains("ok"), !document.getElementById("tabooAlert").classList.contains("hidden"));
+  } else {
+    startVoiceQuestionFlow();
+  }
+}
+
+function startVoiceQuestionFlow() {
+  stopVoiceSession();
+  const token = voiceFlowToken;
+  noSpeechRetries = 0;
+  const q = queue[idx];
+  const optSpeech = currentShuffledOpts
+    .map((o, i) => `${i + 1}番、${o.text}`)
+    .join("。");
+  const fullSpeech = `第${idx + 1}問。${q.q}。選択肢です。${optSpeech}`;
+
+  updateVoiceUI("🔊 問題・選択肢を読み上げ中…", "（タップでも回答できます）", false);
+  speakText(fullSpeech, (t) => {
+    if (t !== voiceFlowToken || !voiceEnabled) return;
+    setTimeout(() => {
+      if (t === voiceFlowToken && voiceEnabled) {
+        startListeningForAnswer();
+      }
+    }, 250);
+  });
+}
+
+function parseVoiceCommand(transcripts) {
+  const mapList = [
+    { idx: 0, patterns: [/^1$/, /^１$/, /1番/, /１番/, /いち/, /一/, /ひとつ/, /エー/, /^a$/i] },
+    { idx: 1, patterns: [/^2$/, /^２$/, /2番/, /２番/, /にばん/, /^に$/, /^二$/, /ふたつ/, /ビー/, /^b$/i] },
+    { idx: 2, patterns: [/^3$/, /^３$/, /3番/, /３番/, /さん/, /三/, /みっつ/, /シー/, /^c$/i] },
+    { idx: 3, patterns: [/^4$/, /^４$/, /4番/, /４番/, /よん/, /しばん/, /四/, /よっつ/, /ディー/, /^d$/i] }
+  ];
+
+  for (const raw of transcripts) {
+    const s = raw.trim().replace(/[。、！？\s]/g, "");
+    if (!s) continue;
+    if (/もう一回|もう一度|リピート|聞き直し/.test(s)) return { type: "repeat" };
+    if (/次|スキップ|パス/.test(s)) return { type: "next" };
+    if (/ストップ|停止|終了|オフ/.test(s)) return { type: "stop" };
+    for (const item of mapList) {
+      if (item.patterns.some(re => re.test(s))) {
+        return { type: "answer", idx: item.idx };
+      }
+    }
+  }
+  return null;
+}
+
+function startListeningForAnswer() {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    updateVoiceUI("⚠️ このブラウザは音声認識非対応です", "画面をタップして回答してください", false);
+    return;
+  }
+  const token = voiceFlowToken;
+  const rec = new SpeechRec();
+  rec.lang = "ja-JP";
+  rec.interimResults = false;
+  rec.continuous = false;
+  rec.maxAlternatives = 5;
+  activeRecognition = rec;
+
+  updateVoiceUI("🎙 回答をどうぞ（1〜4番 / もう一回）", "聞き取り待機中…", true);
+
+  let handled = false;
+  rec.onresult = (event) => {
+    if (token !== voiceFlowToken) return;
+    handled = true;
+    const alts = [];
+    for (let i = 0; i < event.results[0].length; i++) {
+      alts.push(event.results[0][i].transcript);
+    }
+    const heardPreview = `認識: 「${alts[0]}」`;
+    const cmd = parseVoiceCommand(alts);
+
+    if (cmd && cmd.type === "answer") {
+      updateVoiceUI(`✅ ${cmd.idx + 1}番で回答しました`, heardPreview, false);
+      selectOption(cmd.idx, true);
+    } else if (cmd && cmd.type === "repeat") {
+      startVoiceQuestionFlow();
+    } else if (cmd && cmd.type === "next") {
+      nextQuestion();
+    } else if (cmd && cmd.type === "stop") {
+      toggleVoiceMode();
+    } else {
+      noSpeechRetries++;
+      if (noSpeechRetries >= 3) {
+        updateVoiceUI("⏸ 認識できなかったため待機中", `${heardPreview}（タップで回答 or 読上）`, false);
+        return;
+      }
+      updateVoiceUI("❓ 聞き取れませんでした", `${heardPreview} → 1〜4番でどうぞ`, false);
+      speakText("聞き取れませんでした。1番から4番でお答えください。", (t) => {
+        if (t === voiceFlowToken && voiceEnabled) {
+          setTimeout(() => {
+            if (t === voiceFlowToken && voiceEnabled) startListeningForAnswer();
+          }, 250);
+        }
+      });
+    }
+  };
+
+  rec.onerror = (event) => {
+    if (token !== voiceFlowToken || handled) return;
+    handled = true;
+    if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+      updateVoiceUI("⚠️ マイクの使用が許可されていません", "Chromeのサイト設定でマイクを許可してください", false);
+      return;
+    }
+    noSpeechRetries++;
+    if (noSpeechRetries >= 3) {
+      updateVoiceUI("⏸ 音声待機を一時停止しました", "「読上」ボタンで再開できます", false);
+      return;
+    }
+    setTimeout(() => {
+      if (token === voiceFlowToken && voiceEnabled) startListeningForAnswer();
+    }, 400);
+  };
+
+  rec.onend = () => {
+    if (activeRecognition === rec) activeRecognition = null;
+    if (token !== voiceFlowToken || handled || !voiceEnabled) return;
+    noSpeechRetries++;
+    if (noSpeechRetries < 3) {
+      setTimeout(() => {
+        if (token === voiceFlowToken && voiceEnabled) startListeningForAnswer();
+      }, 300);
+    } else {
+      updateVoiceUI("⏸ 音声待機を一時停止しました", "「読上」ボタンで再開できます", false);
+    }
+  };
+
+  try {
+    rec.start();
+  } catch (e) {
+    updateVoiceUI("⏸ マイク起動に失敗しました", "「読上」または画面タップで操作してください", false);
+  }
+}
+
+function speakFeedbackAndProceed(q, isCorrect, isTaboo) {
+  const token = voiceFlowToken;
+  const correctIdx = currentShuffledOpts.findIndex(o => o.isCorrect);
+  const correctNum = correctIdx >= 0 ? `${correctIdx + 1}番` : "";
+  const headText = isCorrect
+    ? "正解です。"
+    : `不正解です。正解は、${correctNum}、${currentShuffledOpts[correctIdx].text}。`;
+  const tabooText = isTaboo ? "注意！禁忌肢を選択しました。" : "";
+  const speech = `${headText}${tabooText}${q.exp}`;
+
+  updateVoiceUI("🔊 解説を読み上げ中（完了後に自動で次へ）", "タップで今すぐ次へ進めます", false);
+  speakText(speech, (t) => {
+    if (t !== voiceFlowToken || !voiceEnabled) return;
+    updateVoiceUI("⏭ 次の問題へ移動します…", "", false);
+    autoNextTimer = setTimeout(() => {
+      if (t === voiceFlowToken && voiceEnabled) {
+        nextQuestion();
+      }
+    }, 1000);
+  });
+}
+
 // Init
+loadVoicePrefs();
+renderVoicePrefsUI();
 updateHomeStats();
 
 if ("serviceWorker" in navigator) {
